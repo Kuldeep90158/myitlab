@@ -292,3 +292,81 @@ Internet
 ```
 
 **The NSG rule should allow the trusted client source IP, not the Load Balancer frontend public IP.**
+
+---
+
+# Azure Built-in NSG Rule: AllowAzureLoadBalancerInBound
+
+## Purpose
+
+Azure automatically creates several default NSG rules. One of them is:
+
+```text
+Priority:  65001
+Name:      AllowAzureLoadBalancerInBound
+Source:    AzureLoadBalancer
+Action:    Allow
+```
+
+The purpose of this rule is to allow **Azure Load Balancer health probes** to reach resources protected by the NSG.
+
+It does **not** mean that Internet clients are automatically allowed to access the VM through the Load Balancer.
+
+## Important distinction: Load Balancing Rule vs Inbound NAT Rule
+
+These two features should not be confused.
+
+### Load Balancing Rule
+
+A Load Balancing Rule distributes traffic from the Load Balancer frontend to one or more backend VMs.
+
+A health probe is normally associated with the Load Balancing Rule:
+
+```text
+Load Balancing Rule
+        |
+        ↓
+Health Probe
+        |
+        ↓
+Backend VM
+```
+
+The built-in `AllowAzureLoadBalancerInBound` NSG rule permits the Azure Load Balancer probe traffic.
+
+### Inbound NAT Rule
+
+An Inbound NAT Rule maps a specific Load Balancer frontend port directly to a specific VM/port.
+
+For the RDP scenario in this architecture, the NSG should explicitly allow the trusted **client source IP**.
+
+The built-in `AllowAzureLoadBalancerInBound` rule should not be treated as the rule that authorizes the RDP client.
+
+## Why the client IP is used for the NSG
+
+With an inbound NAT rule, the original client source IP is preserved for the traffic reaching the VM.
+
+The Load Balancer public IP is the **frontend destination**, not the client source address that should be used for the RDP allow rule.
+
+## What the built-in rule does NOT do
+
+The following assumption is incorrect:
+
+```text
+AllowAzureLoadBalancerInBound
+        ↓
+Internet client can RDP to VM
+```
+
+Instead:
+
+```text
+AllowAzureLoadBalancerInBound
+        ↓
+Allows Azure Load Balancer probe traffic
+        ↓
+Helps LB determine backend health
+```
+## Key takeaway
+
+> **`AllowAzureLoadBalancerInBound` is an Azure default NSG rule intended primarily to allow Load Balancer health probes. It is not a substitute for an NSG rule allowing the client IP for an inbound NAT RDP connection.**
